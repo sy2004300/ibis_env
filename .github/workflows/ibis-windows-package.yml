@@ -9,6 +9,7 @@ on:
       - codex/ibis-ui-0-4-1
       - codex/ibis-ui-0-4-2
       - codex/ibis-vnext-config
+      - codex/ibis-linux-source-bundle-20261105
   pull_request:
     branches:
       - main
@@ -263,3 +264,23 @@ jobs:
           cmp linux/platform-linux.json windows/platform-windows.json
           echo "Windows/Linux Project Schema and Config snapshot: PASS" >> "$GITHUB_STEP_SUMMARY"
         working-directory: ${{ github.workspace }}
+
+  linux-source-bundle:
+    name: Package Linux VNext 0.5.1 sources
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+      - name: Stage standalone Linux Python source
+        run: |
+          dest="${GITHUB_WORKSPACE}/linux-artifact/IBIS_Linux_0_5_1"
+          mkdir -p "$dest"
+          cp -a src start_ibis_ui.py pyproject.toml README.md templates inputs golden "$dest/"
+          printf 'Git Commit: %s\nRuntime: Python 3.7.8+ with Tkinter and openpyxl\n' "${GITHUB_SHA}" > "$dest/SOURCE_BUILD.txt"
+      - name: Upload Linux source distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: IBIS_Linux_Source_0_5_1
+          path: linux-artifact/
+          if-no-files-found: error
+          retention-days: 7
