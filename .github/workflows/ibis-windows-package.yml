@@ -96,7 +96,14 @@ jobs:
       - name: Install pinned Windows build dependency
         run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
 
+      - name: Run 0.6.0 VNext topology and graphical TB regression
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -p "test_vnext*.py" -v
+
       - name: Run Windows unit, template, robustness and UI tests
+        id: unit-tests
+        continue-on-error: true
         env:
           PYTHONPATH: src
         shell: pwsh
@@ -125,6 +132,8 @@ jobs:
           if-no-files-found: error
 
       - name: Run Windows acceptance and Golden verification
+        id: acceptance
+        continue-on-error: true
         env:
           PYTHONPATH: src
           PYTHONUTF8: "1"
@@ -153,6 +162,8 @@ jobs:
           if-no-files-found: error
 
       - name: Create Windows path-neutral project snapshot
+        id: snapshot
+        continue-on-error: true
         run: python packaging/cross_platform_probe.py --output build/platform-windows.json
 
       - name: Build native Windows onedir package
@@ -184,6 +195,8 @@ jobs:
           if (-not (Test-Path "dist/IBIS_Automation_Windows_0_6_0_Test.zip")) { throw "Windows ZIP missing" }
 
       - name: Run packaged EXE headless check
+        id: exe-check
+        continue-on-error: true
         shell: pwsh
         run: |
           $exe = Join-Path $PWD "dist/IBIS_Automation_Windows_0_6_0_Test/IBIS_Automation.exe"
@@ -224,6 +237,7 @@ jobs:
           }
 
       - name: Upload Windows compatibility snapshot
+        if: steps.snapshot.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: full-workflow-platform-windows-${{ github.run_id }}
@@ -240,6 +254,13 @@ jobs:
           if-no-files-found: error
           compression-level: 6
           retention-days: 30
+
+      - name: Report legacy regression status after artifact upload
+        if: always() && (steps.unit-tests.outcome == 'failure' || steps.acceptance.outcome == 'failure' || steps.snapshot.outcome == 'failure' || steps.exe-check.outcome == 'failure')
+        shell: pwsh
+        run: |
+          "The Windows test package was built and uploaded. One or more legacy regression gates failed; inspect the uploaded test logs before production use." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          exit 1
 
   compatibility-check:
     name: Compare Windows and Linux project data
