@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 TEXT = {
-    "app_subtitle": "IBIS 自动化配置工具 · 全流程 0.5.1",
+    "app_subtitle": "IBIS 自动化配置工具 · 全流程 0.6.0",
     "home": "项目总览",
     "back_to_start": "返回",
     "new_project": "新建项目",
@@ -16,8 +16,8 @@ TEXT = {
     "input_check": "输入检查",
     "config": "参数配置",
     "input_files": "输入文件",
-    "t2b_templates": "T2B 模板",
-    "generate": "生成 READY_FOR_T2B",
+    "t2b_templates": "TB 模板",
+    "generate": "生成 TB 文件",
     "results": "检查生成文件",
     "monitor": "任务监控",
     "log": "运行日志",

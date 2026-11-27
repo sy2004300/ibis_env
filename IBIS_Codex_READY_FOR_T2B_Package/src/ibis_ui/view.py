@@ -109,10 +109,10 @@ class IBISApplicationView(tk.Tk):
                 raise RuntimeError("Config 纵向滚动无效")
             self.config_scroll.canvas.yview_moveto(0.0)
             if not self.template_panel.direction_combo.cget("values"):
-                raise RuntimeError("T2B 方向未加载")
+                raise RuntimeError("TB 方向未加载")
             self.template_panel.refresh()
             if "{{" in self.template_panel.text.get("1.0", "end") or "[Voltage Range]" not in self.template_panel.text.get("1.0", "end"):
-                raise RuntimeError("T2B 填参预览未正确渲染")
+                raise RuntimeError("TB 填参预览未正确渲染")
             if not self.msi_tree.get_children() or not self.spf_tree.get_children() or not self.model_tree.get_children():
                 raise RuntimeError("MSI/SPF/Model 只读预览未加载")
             self.controller.close_project("discard")
@@ -198,12 +198,12 @@ class IBISApplicationView(tk.Tk):
         guide.pack(fill="x")
         ttk.Label(
             guide,
-            text="① 新建或打开项目  →  ② 在项目内导入 Config Excel  →  ③ 修改并保存项目  →  ④ 检查输入文件  →  ⑤ 选择 T2B 模板  →  ⑥ 生成并检查结果",
+            text="① 新建或打开项目  →  ② 在项目内导入 Config Excel  →  ③ 修改并保存项目  →  ④ 检查输入文件  →  ⑤ 选择 TB 模板  →  ⑥ 生成并检查结果",
             style="Panel.TLabel",
             wraplength=1050,
             justify="left",
         ).pack(anchor="w")
-        ttk.Label(panel, text="本阶段不会执行真实 T2B、LSF 或 C_comp_view。", foreground=MUTED).pack(anchor="w", pady=(12, 0))
+        ttk.Label(panel, text="本阶段不会启动外部仿真器、LSF 或 C_comp_view。", foreground=MUTED).pack(anchor="w", pady=(12, 0))
         ttk.Label(
             panel,
             text=f"软件版本 {self.metadata.version} · Commit {self.metadata.short_commit} · 平台 {self.metadata.platform}",
@@ -374,7 +374,7 @@ class IBISApplicationView(tk.Tk):
         ttk.Button(toolbar, text="生成全部任务", command=self._generate_all).pack(side="left", padx=6)
         self.cancel_generation_button = ttk.Button(toolbar, text="取消等待任务", command=self._cancel_generation)
         self.cancel_generation_button.pack(side="left")
-        ttk.Label(toolbar, text="仅生成 READY_FOR_T2B 文件；不会运行 T2B、LSF 或生成 .ibs/C_comp_view。", foreground=MUTED).pack(side="left", padx=12)
+        ttk.Label(toolbar, text="仅生成 TB 准备文件；不会运行外部仿真器、LSF 或生成 .ibs/C_comp_view。", foreground=MUTED).pack(side="left", padx=12)
         self.generation_status_label = ttk.Label(self.generate_tab, text="请选择左侧任务后生成。")
         self.generation_status_label.pack(fill="x", pady=(0, 8))
         self.generation_tree = self._tree_with_scrollbars(
@@ -416,7 +416,7 @@ class IBISApplicationView(tk.Tk):
         self.golden_diff_button.configure(state="normal" if exists and has_golden else "disabled")
 
     def _build_monitor_tab(self) -> None:
-        ttk.Label(self.monitor_tab, text="本地 READY_FOR_T2B 任务状态（非 LSF / T2B 仿真任务）", foreground=MUTED).pack(anchor="w", pady=(0, 8))
+        ttk.Label(self.monitor_tab, text="本地 TB 任务状态（非 LSF / 外部仿真任务）", foreground=MUTED).pack(anchor="w", pady=(0, 8))
         self.monitor_tree = self._tree_with_scrollbars(
             self.monitor_tab,
             ("module", "direction", "ron", "status", "progress", "duration", "reason"),
@@ -453,7 +453,7 @@ class IBISApplicationView(tk.Tk):
         ttk.Label(paths, text=f"来源 SHA256：{source.sha256 if source else '无'}", foreground=MUTED).grid(row=4, column=0, columnspan=2, sticky="w")
         ttk.Label(
             paths,
-            text="T2B 模板通过“T2B 模板”页面进行选择。",
+            text="TB 模板通过“TB 模板”页面进行选择。",
             style="Panel.TLabel",
             foreground=MUTED,
         ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(7, 0))
@@ -549,7 +549,7 @@ class IBISApplicationView(tk.Tk):
             ("simulation_options", "第 4 节 — 仿真选项"),
             ("aliases", "第 5 节 — IBIS 引脚映射"),
             ("appends", "第 6 节 — 电路追加与引用"),
-            ("templates", "第 7 节 — T2B 模板映射"),
+            ("templates", "第 7 节 — TB 模板映射"),
             ("overrides", "第 8 节 — 信号值覆盖（Signal Value Override）"),
             ("attribute_overrides", "第 9 节 — MSI 属性覆盖（当前支持供电域）"),
             ("msi_mappings", "第 10 节 — MSI 来源映射"),
@@ -800,10 +800,9 @@ class IBISApplicationView(tk.Tk):
         config = self.controller.active_config
         source = project.source_excel.path if project and project.source_excel else "无（UI Mode）"
         try:
-            template_root = self.controller.effective_template_root()
+            self.controller.effective_template_root()
             template_source = "外部覆盖" if self.controller.template_override().strip() else "软件内置"
-        except UIProjectError as exc:
-            template_root = Path(f"错误 [{exc.code}] {exc}")
+        except UIProjectError:
             template_source = "不可用"
         msi = preview_msi(config)
         spf = preview_spf(config)
@@ -823,9 +822,9 @@ class IBISApplicationView(tk.Tk):
             ("① 导入或新建项目", True, ""),
             ("② 检查输入文件", overview.inputs_ready, ""),
             ("③ 修改并保存项目", self.controller.config_status == ConfigStatus.SAVED, ""),
-            ("④ 选择 T2B 模板", True, ""),
+            ("④ 选择 TB 模板", True, ""),
             ("⑤ 工作模板有效", templates_ready, ""),
-            ("⑥ 生成 READY_FOR_T2B", generated, ""),
+            ("⑥ 生成 TB 文件", generated, ""),
             ("⑦ 检查生成文件", checked, ""),
         )
         lines = [
@@ -851,11 +850,11 @@ class IBISApplicationView(tk.Tk):
             "",
             "输入路径",
             *[f"  {name.upper()} Root：{config.get('roots', {}).get(name, '') or '(未设置)'}" for name in ("model", "msi", "spf")],
-            f"  T2B 母模板（{template_source}）：{template_root}",
+            f"  内置 TB 模板（{template_source}）",
             "",
             f"Voltage Domain：{', '.join(config.get('voltage_order', [])) or '(未设置)'}",
             "",
-            "阶段边界：本软件只生成并检查 READY_FOR_T2B，不运行真实 T2B、LSF、.ibs 或 C_comp_view。",
+            "阶段边界：本软件只生成并检查 TB 准备文件，不运行外部仿真器、LSF、.ibs 或 C_comp_view。",
         ]
         invalid_roots = self.controller.invalid_roots()
         if invalid_roots:
@@ -1114,7 +1113,7 @@ class IBISApplicationView(tk.Tk):
             self.generation_status_label.configure(text=f"未启动：{exc}", foreground=FAIL)
             self._show_error(exc)
             return
-        if not messagebox.askyesno("生成 READY_FOR_T2B", f"将生成 {len(keys)} 个 Case；已有结果会先备份再替换。是否继续？", parent=self):
+        if not messagebox.askyesno("生成 TB 文件", f"将生成 {len(keys)} 个 Case；已有结果会先备份再替换。是否继续？", parent=self):
             return
         self._generation_cancel.clear()
         self._generation_queue = queue.Queue()
@@ -1696,7 +1695,7 @@ class IBISApplicationView(tk.Tk):
         def update_override() -> None:
             try:
                 self.controller.update_root("template", variable.get())
-                effective.configure(text=f"当前生效：{self.controller.effective_template_root()}", foreground=PASS)
+                effective.configure(text="当前生效：" + ("外部模板目录" if variable.get().strip() else "软件内置模板"), foreground=PASS)
                 self._refresh_status()
                 self._refresh_t2b()
             except UIProjectError as exc:
@@ -1964,7 +1963,7 @@ class IBISApplicationView(tk.Tk):
         super().destroy()
 
     def _show_error(self, error: UIProjectError) -> None:
-        message = f"错误 [{error.code}]：{error}"
+        message = f"错误 [{error.code}]：{error}".replace('T2B', 'TB').replace('t2b', 'tb')
         self._log(message)
         if self.controller.project and hasattr(self, "state_label"):
             self._refresh_status()
@@ -1973,6 +1972,7 @@ class IBISApplicationView(tk.Tk):
         messagebox.showerror("IBIS Automation", message, parent=self)
 
     def _log(self, message: str) -> None:
+        message = str(message).replace('T2B', 'TB').replace('t2b', 'tb')
         if not hasattr(self, "log_text"):
             return
         self.log_text.configure(state="normal")
@@ -1984,6 +1984,6 @@ class IBISApplicationView(tk.Tk):
         logging.getLogger(LOGGER_NAME).error("UI 回调异常：%s", exc_value, exc_info=(exc_type, exc_value, traceback))
         messagebox.showerror(
             "IBIS Automation",
-            f"错误 [UI_CALLBACK_ERROR]：界面操作异常（{exc_value}）\n详细信息已写入 Workspace 日志。",
+            f"错误 [UI_CALLBACK_ERROR]：界面操作异常（{str(exc_value).replace('T2B', 'TB').replace('t2b', 'tb')}）\n详细信息已写入 Workspace 日志。",
             parent=self,
         )

@@ -75,10 +75,10 @@ def source_hashes(data):
 
 
 def semantic_hash(data):
-    return fingerprint({k: v for k, v in data.items() if k not in ('issues', 'resolved', 'provenance')})
+    return fingerprint({k: v for k, v in data.items() if k not in ('issues', 'resolved', 'provenance', 'tb_designs', 'tb_generation_mode')})
 
 
-def generate(store, resources, project, **kwargs):
+def generate_compatibility(store, resources, project, **kwargs):
     # Recheck on every backend call. A saved Excel status is never authority.
     checked = precheck(project.config['vnext'], resources.template_root)
     require_ready(checked)
@@ -125,6 +125,26 @@ def generate(store, resources, project, **kwargs):
     atomic_json(root / 'logs' / 'generation.json', dict(generated_at=utc_now(), ready=result.ready, cases=[asdict(r) for r in result.cases], input_hashes=hashes, config=checked))
     save_checked(store, project)
     return result
+
+
+def generate_native(store, resources, project, **kwargs):
+    """Extension point for engineer-authored TB template packages.
+
+    The native template builder is intentionally not enabled in this test
+    release. The compatibility branch remains the only executable generator.
+    """
+    raise ProjectValidationError(
+        'NATIVE_TEMPLATE_NOT_READY',
+        '自主 TB 模板分支尚未开放；当前测试版本仅支持兼容模板生成。',
+    )
+
+
+def generate(store, resources, project, **kwargs):
+    """Route generation without coupling the UI to a specific backend."""
+    mode = project.config.get('vnext', {}).get('tb_generation_mode', 'compatibility')
+    if mode == 'native':
+        return generate_native(store, resources, project, **kwargs)
+    return generate_compatibility(store, resources, project, **kwargs)
 
 
 def statuses(project):

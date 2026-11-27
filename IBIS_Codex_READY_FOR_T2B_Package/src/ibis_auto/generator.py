@@ -126,7 +126,7 @@ def _validate_alias_sources(config: Config, module: str, direction: str, pins: l
 
 def _template(config: Config, plan: ModulePlan, direction: str, impedance: int, template_type: str, top: str) -> tuple[str, str]:
     path = config.template_paths.get((plan.name, direction), config.roots["template"] / f"{template_type}.t2b")
-    if not path.is_file(): raise IbisError("TEMPLATE_MISSING", f"T2B 模板缺失：{path}")
+    if not path.is_file(): raise IbisError("TEMPLATE_MISSING", f"TB 模板缺失：{path}")
     text = path.read_text(encoding="utf-8")
     return render_t2b(config, plan, direction, impedance, top, text)
 
@@ -181,7 +181,7 @@ def _corner(config: Config, module: str, direction: str, impedance: int, corner_
     sections = config.process_sections.get(spice + ":" + corner.process, SECTIONS.get(corner.process))
     lines = ["****************", ".protect",
              f".lib '{model_root / 'rbd.lib'}' {sections[0]}", f".lib '{model_root / 'cap.lib'}' {sections[1]}", f".lib '{model_root / 'mos_var.lib'}' {sections[2]}",
-             f".inc '{corner.spf}'", ".unprotect", "", *config.simulation_options, "", "*** T2B-controlled pins (local sources disabled) ***"]
+             f".inc '{corner.spf}'", ".unprotect", "", *config.simulation_options, "", "*** TB-controlled pins (local sources disabled) ***"]
     controlled = [("VDDQ", "1"), ("VSS", "0"), ("TXOE", "0"), ("TXDAT", "0")] if direction == "DRV" else []
     controlled = config.controlled_pins.get((module, direction), controlled)
     by_base = {s.name.casefold(): s for s in signals}
@@ -242,7 +242,7 @@ def _corner(config: Config, module: str, direction: str, impedance: int, corner_
 def generate_case(config: Config, output: Path, plan: ModulePlan, direction: str, impedance: int, top: str, pins: list[str], signals: list[Signal]) -> Path:
     module = plan.name
     template_type = config.templates.get((module, direction))
-    if not template_type: raise IbisError("TEMPLATE_MAPPING_MISSING", f"模块 {module} {direction} 缺少 T2B Template Mapping", "CASE")
+    if not template_type: raise IbisError("TEMPLATE_MAPPING_MISSING", f"模块 {module} {direction} 缺少 TB Template Mapping", "CASE")
     _validate_alias_sources(config, module, direction, pins)
     rendered, spice = _template(config, plan, direction, impedance, template_type, top)
     case = output / module / direction.lower() / f"{impedance}ohm_ibis"

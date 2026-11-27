@@ -7,12 +7,12 @@ import tempfile
 from pathlib import Path, PureWindowsPath
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Border, Side, PatternFill, Font
-from .model import VERSION, empty, validate_shape, CORNERS, SOURCES
+from .model import VERSION, empty, validate_shape, CORNERS, SOURCES, SOURCE_ALIASES, normalize_topology, topology_label
 from ..errors import ExcelImportError
 
 TABLES = {
-    'modules': ('02 Resolved Module Plans', [('name', 'Module'), ('generate_type', 'Generate Type'), ('topology', 'Topology'), ('io_domain', 'IO Domain'), ('vih_domain', 'VIH Domain'), ('ron', 'Ron (Ω)')]),
-    'pins': ('04 IBIS Pin Mapping', [('module', 'Module'), ('direction', 'Direction'), ('t2b_pin', 'T2B Pin'), ('spf_pin', 'SPF Pin'), ('status', 'Status')]),
+    'modules': ('02 Resolved Module Plans', [('name', 'Module'), ('generate_type', 'Generate Type'), ('drv_topology', 'DRV 拓扑'), ('rcv_topology', 'RCV 拓扑'), ('io_domain', 'IO Domain'), ('vih_domain', 'VIH Domain'), ('ron', 'Ron (Ω)')]),
+    'pins': ('04 IBIS Pin Mapping', [('module', 'Module'), ('direction', 'Direction'), ('t2b_pin', '模板 Pin'), ('spf_pin', 'SPF Pin'), ('status', 'Status')]),
     'appends': ('05 CKT Append', [('module', 'Module'), ('direction', 'Direction'), ('body', 'SPICE Body')]),
     'overrides': ('06 Signal Override', [('module', 'Module'), ('direction', 'Direction'), ('signal', 'Signal'), ('MAX', 'MAX'), ('TYP', 'TYP'), ('MIN', 'MIN'), ('width', '位宽'), ('radix', '进制')]),
     'msi_mappings': ('07 MSI Mapping', [('module', 'Module'), ('file', 'Workbook'), ('sheet', 'Sheet'), ('column', 'PIN_NAME Column'), ('status', 'Status')]),
@@ -80,20 +80,26 @@ def read(path):
         if '_VNext' in book.sheetnames:
             parts = [row[1] for row in book["_VNext"].iter_rows(values_only=True) if row and row[0] in ("metadata", "metadata_part")]
             metadata = json.loads("".join(parts)) if parts else {}
+            data['tb_designs'] = metadata.get('tb_designs', {})
+            data['tb_generation_mode'] = metadata.get('tb_generation_mode', 'compatibility')
             if metadata.get('schema_version', 1) not in (1, VERSION):
                 raise ExcelImportError('VNEXT_EXCEL_VERSION', '完整 Excel 版本不受支持')
         sources = table(blocks.get('input sources' if kind == 'input' else 'resolved sources', []))
         for row in sources:
-            if row.get('Source') in SOURCES:
+            source_key = SOURCES.get(row.get('Source', '')) or SOURCE_ALIASES.get(row.get('Source', ''))
+            if source_key:
                 value = row.get('Path / File', row.get('Resolved Path / File', '')).strip()
                 if value and not Path(value).is_absolute() and not PureWindowsPath(value).is_absolute():
                     value = str((Path(path).parent / value).resolve())
-                data['sources'][SOURCES[row['Source']]] = value
+                data['sources'][source_key] = value
         modules = table(blocks.get('module configuration' if kind == 'input' else 'resolved module plans', []))
         for row in modules:
             name = row.get('Module', row.get('Module (SPF 匹配名)', '')).strip()
             if name:
-                data['modules'].append(dict(name=name, generate_type=row.get('Generate Type', row.get('Direction', '')).strip().upper(), topology=row.get('Topology', '').strip().upper(), io_domain=row.get('IO Domain', '').strip(), vih_domain=row.get('VIH Domain', '').strip(), ron=row.get('Ron (Ω)', '').strip()))
+                legacy_topology = normalize_topology(row.get('Topology', ''))
+                drv_topology = normalize_topology(row.get('DRV 拓扑', row.get('DRV Topology', '')) or legacy_topology)
+                rcv_topology = normalize_topology(row.get('RCV 拓扑', row.get('RCV Topology', '')) or legacy_topology)
+                data['modules'].append(dict(name=name, generate_type=row.get('Generate Type', row.get('Direction', '')).strip().upper(), topology=legacy_topology, drv_topology=drv_topology, rcv_topology=rcv_topology, io_domain=row.get('IO Domain', '').strip(), vih_domain=row.get('VIH Domain', '').strip(), ron=row.get('Ron (Ω)', '').strip()))
         fields = {'Process': 'process', 'Temperature (°C)': 'temperature', 'Temperature': 'temperature', 'Tr': 'tr', 'Tf': 'tf', 'SPF Match Key': 'spf_key', 'Match Key': 'spf_key'}
         if kind == 'input':
             for row in table(blocks.get('corner configuration', [])):
@@ -199,7 +205,7 @@ def write(data, target):
     title, columns = TABLES['modules']
     section(title, [label for _, label in columns])
     for row in data['modules']:
-        append([row.get(key, '') for key, _ in columns])
+        append([topology_label(row.get(key, ''), 'RCV' if key == 'rcv_topology' else 'DRV') if key in ('drv_topology','rcv_topology') else row.get(key, '') for key, _ in columns])
     section('03 Corner / Power / Signal', ['Category', 'Parameter', 'MAX', 'TYP', 'MIN', 'Source', '位宽', '进制'])
     for category, label, key in [('Corner', 'Process', 'process'), ('Corner', 'Temperature', 'temperature'), ('Timing', 'Tr', 'tr'), ('Timing', 'Tf', 'tf'), ('SPF', 'Match Key', 'spf_key')]:
         append([category, label] + [data['corners'][c].get(key, '') for c in CORNERS] + ['MANUAL'])
@@ -233,7 +239,7 @@ def write(data, target):
     # Excel's 32767-character limit at assignment time.
     from .logic_codes import display_row
     signal_codes = {field:[display_row(r,data.get('resolved',{}),field=='signals') for r in data[field]] for field in ('signals','overrides')}
-    encoded = json.dumps(dict({k:copy.deepcopy(data[k]) for k in ('provenance','pins','msi_mappings')}, schema_version=VERSION, signal_codes=signal_codes), ensure_ascii=False)
+    encoded = json.dumps(dict({k:copy.deepcopy(data[k]) for k in ('provenance','pins','msi_mappings','tb_designs','tb_generation_mode')}, schema_version=VERSION, signal_codes=signal_codes), ensure_ascii=False)
     metadata.append(['metadata', encoded[:30000]])
     for index in range(30000, len(encoded), 30000):
         metadata.append(['metadata_part', encoded[index:index + 30000]])

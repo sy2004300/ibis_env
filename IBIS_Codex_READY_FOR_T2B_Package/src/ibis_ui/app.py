@@ -88,7 +88,7 @@ def headless_check(store: ProjectStore, resolver: ResourceResolver) -> dict[str,
             raise ResourceError("BUNDLED_MASTER_MISMATCH", "生成输入 Master 与追溯记录不一致")
         generated_t2b = Path(workflow_result.cases[0].path) / "demo_phy_io_diff_drv_ron30.t2b"
         if generated_t2b.read_text(encoding="utf-8") != preview:
-            raise ResourceError("BUNDLED_PREVIEW_MISMATCH", "填参预览与实际生成 T2B 不一致")
+            raise ResourceError("BUNDLED_PREVIEW_MISMATCH", "TB 填参预览与实际生成文件不一致")
     return {
         "status": "PASS",
         "mode": "HEADLESS",

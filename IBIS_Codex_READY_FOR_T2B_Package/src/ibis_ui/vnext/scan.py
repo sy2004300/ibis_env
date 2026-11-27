@@ -15,7 +15,7 @@ from ibis_auto.spf import parse as parse_spf
 from ibis_auto.values import parse_logic, impedance_map, signal_bits
 from ..configuration_review import append_diagnostics
 from ..working_templates import validate_template_text
-from .model import VERSION, CORNERS, directions, parse_rons, validate_shape
+from .model import VERSION, CORNERS, directions, parse_rons, validate_shape, topology_for, normalize_topology
 
 STRENGTH = {'reg_txslice_pd[3:0]', 'reg_txslice_pu[3:0]'}
 
@@ -106,6 +106,17 @@ def precheck(original, builtin):
     validate_shape(original)
     data = copy.deepcopy(original)
     data['schema_version'] = VERSION
+    data.setdefault('tb_designs', {})
+    for module in data.get('modules', []):
+        legacy_topology = normalize_topology(module.get('topology', ''))
+        if module.get('generate_type', '').upper() == 'BOTH':
+            module.setdefault('drv_topology', legacy_topology or module.get('rcv_topology') or 'SE')
+            module.setdefault('rcv_topology', legacy_topology or module.get('drv_topology') or 'SE')
+        elif module.get('generate_type', '').upper() == 'DRV':
+            module.setdefault('drv_topology', legacy_topology or 'SE')
+        elif module.get('generate_type', '').upper() == 'RCV':
+            module.setdefault('rcv_topology', legacy_topology or 'SE')
+        module['topology'] = module.get('drv_topology') or module.get('rcv_topology') or legacy_topology
     issues, resolved, roots, anchors = [], dict(spf={}, msi={}, templates={}, pdk={}, candidates=[]), {}, {}
     def issue(code, message, section='sources', row=0, field='', module='', direction='', corner='', location='', severity='BLOCKING'):
         issues.append(dict(severity=severity, code=code, message=str(message), section=section, row=row, field=field, module=module, direction=direction, corner=corner, location=str(location)))
@@ -117,7 +128,7 @@ def precheck(original, builtin):
     resolved['roots'] = {key: str(value) for key, value in roots.items()}
     resolved['config_template_root'] = str(Path(builtin).resolve())
     if not (Path(builtin) / '_t2b_config.ini').is_file():
-        issue('TEMPLATE_CONFIG', '软件资源缺少 _t2b_config.ini', field='template')
+        issue('TEMPLATE_CONFIG', '软件资源缺少内置 TB 配置文件', field='template')
     resolved['anchors'] = {key: str(value) if value else '' for key, value in anchors.items()}
     if data['provenance'].get('notice'):
         issue('IMPORT_NOTICE', data['provenance']['notice'], severity='WARNING')
@@ -140,7 +151,7 @@ def precheck(original, builtin):
     candidates = msi_candidates(roots['msi'], anchors['msi']) if 'msi' in roots else []
     resolved['candidates'] = candidates
     names = [m.get('name', '').casefold() for m in data['modules']]
-    plans = {(d, m.get('topology', '')) for m in data['modules'] for d in directions(m)}
+    plans = {(d, topology_for(m, d)) for m in data['modules'] for d in directions(m)}
     domains = list(dict.fromkeys(r.get('domain', '') for r in data['voltages'] if r.get('domain')))
     def domain(value):
         if value and value.casefold() not in {d.casefold() for d in domains}:
@@ -148,18 +159,16 @@ def precheck(original, builtin):
     newpins, newmsi = [], []
     oldpins = {(r.get('module'), r.get('direction'), r.get('t2b_pin')): r for r in data['pins']}
     if len(oldpins) != len(data['pins']):
-        issue('PIN_DUPLICATE', '同一模块/方向的 T2B Pin 重复', 'pins')
+        issue('PIN_DUPLICATE', '同一模块/方向的 模板 Pin 重复', 'pins')
     for index, module in enumerate(data['modules']):
         name = module.get('name', '')
-        for field in ('name', 'generate_type', 'topology', 'ron'):
+        for field in ('name', 'generate_type', 'ron'):
             value = module.get(field, '')
             valid = bool(value)
             if field == 'name':
                 valid = bool(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]*', value)) and names.count(value.casefold()) == 1
             elif field == 'generate_type':
                 valid = value in ('DRV', 'RCV', 'BOTH')
-            elif field == 'topology':
-                valid = value in ('SE', 'DIFF')
             elif field == 'ron':
                 try:
                     module['rons'] = parse_rons(value)
@@ -167,6 +176,11 @@ def precheck(original, builtin):
                     valid = False
             if not valid:
                 issue('MODULE_INVALID', '必填项缺失、重复或格式不合法', 'modules', index, field, name)
+        for direction in directions(module):
+            topology = topology_for(module, direction)
+            allowed = ('SE', 'DIFF', 'PSEUDO_DIFF') if direction == 'DRV' else ('SE', 'DIFF')
+            if topology not in allowed:
+                issue('MODULE_TOPOLOGY', '请为当前方向选择有效的模块拓扑', 'modules', index, direction.lower() + '_topology', name, direction)
         spfs, pins, tops, hashes = {}, None, [], {}
         if 'spf' in roots:
             for c in CORNERS:
@@ -250,13 +264,18 @@ def precheck(original, builtin):
             key = name + '|' + d
             if 'template' not in roots:
                 continue
-            path = anchors['template'] or roots['template'] / ('%s_%s.t2b' % (d.lower(), module.get('topology','').lower()))
+            selected_topology = topology_for(module, d)
+            if selected_topology == 'PSEUDO_DIFF':
+                issue('NATIVE_TEMPLATE_REQUIRED', '假差分 TX 需要自主 TB 模板；当前兼容模板分支暂不支持该拓扑', 'modules', index, 'drv_topology', name, d)
+                continue
+            legacy_topology = 'DIFF' if selected_topology == 'DIFF' else 'SE'
+            path = anchors['template'] or roots['template'] / ('%s_%s.t2b' % (d.lower(), legacy_topology.lower()))
             if anchors['template'] and len(plans) != 1:
-                issue('TEMPLATE_SCOPE', '单个 T2B 文件不能覆盖多个方向或拓扑，请指定模板目录', 'sources', field='template', module=name, direction=d)
+                issue('TEMPLATE_SCOPE', '单个 TB 模板文件不能覆盖多个方向或拓扑，请指定模板目录', 'sources', field='template', module=name, direction=d)
                 continue
             try:
                 raw = path.read_text(encoding='utf-8')
-                validation = validate_template_text(raw, d, module.get('topology', ''))
+                validation = validate_template_text(raw, d, legacy_topology)
                 if not validation.valid:
                     raise ValueError('；'.join(validation.errors))
                 tpins, links, diff = template_pins(raw)
@@ -307,7 +326,7 @@ def precheck(original, builtin):
                         signal = next((s for s in signals if s.name.casefold()==row['spf_pin'].casefold()), None)
                         expected = 'power' if t['kind'].casefold()=='power' else 'ground'
                         if signal is None or signal.attribute_type.casefold() != expected:
-                            message = 'T2B Power/Gnd 必须对应 MSI 中类型一致的电源/地 Pin'
+                            message = '模板电源/地必须对应 MSI 中类型一致的电源/地 Pin'
                     if not message and row['spf_pin'].casefold() in {bit.casefold() for s in signals if s.name.casefold() in STRENGTH for bit in signal_bits(s.name,s.width)}:
                         message = 'IBIS Pin 不得接管 Ron 阻抗控制信号'
                     if message:
@@ -373,7 +392,7 @@ def precheck(original, builtin):
     data['pins'], data['msi_mappings'] = newpins, newmsi
     for d in domains:
         if not any(r.get('domain', '').casefold() == d.casefold() for r in data['voltages']):
-            data['voltages'].append(dict(domain=d, source='T2B/MSI', **{c: '' for c in CORNERS}))
+            data['voltages'].append(dict(domain=d, source='TB/MSI', **{c: '' for c in CORNERS}))
     check_values(data, resolved, issue)
     check_models(data, resolved, roots, issue)
     # At most one optional starter row per actual plan, never phantom modules.
@@ -510,7 +529,7 @@ def check_values(data, resolved, issue):
                 mapped = [p.get('spf_pin','').casefold() for p in data['pins'] if p['module']==module and p['direction']==d and p['t2b_pin'].casefold() in controlled]
                 if signal['name'].casefold() in mapped:
                     if any(r['module']==module and r['direction']==d and r['signal'].casefold()==signal['name'].casefold() for r in overrides):
-                        issue('T2B_SIGNAL_CONTROL','此信号由 T2B 接管，不能用普通信号覆盖','overrides',module=module,direction=d,field='signal')
+                        issue('TB_SIGNAL_CONTROL','此信号由模板接管，不能用普通信号覆盖','overrides',module=module,direction=d,field='signal')
                     continue
                 for c in CORNERS:
                     raw = next((r['value'] for r in overrides if r['module']==module and r['direction']==d and r['corner']==c and r['signal'].casefold()==signal['name'].casefold()),signal['default'])

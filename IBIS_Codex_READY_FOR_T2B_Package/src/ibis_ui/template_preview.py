@@ -33,4 +33,4 @@ def render_preview(config_payload, template_root, template_service, key, text=No
         rendered, _spice = render_t2b(config, plan, direction, ron, top, source)
         return rendered
     except (IbisError, OSError, ValueError) as exc:
-        raise ProjectValidationError(getattr(exc, "code", "T2B_PREVIEW_INVALID"), f"无法预览 {module}/{direction}/{ron}Ω：{exc}") from exc
+        raise ProjectValidationError(getattr(exc, "code", "TB_PREVIEW_INVALID"), f"无法预览 TB：{module}/{direction}/{ron}Ω：{exc}") from exc

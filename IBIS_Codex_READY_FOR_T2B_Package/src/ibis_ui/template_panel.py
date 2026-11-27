@@ -98,7 +98,7 @@ class TemplatePanel(ttk.Frame):
             self.controller.check_pending_edits()
             path = self.controller.working_template_service().resolve_path(self.controller.active_config, self.module, direction, validate=False)
             origin = self.controller.template_origin(self.module, direction)
-            self.source_label.configure(text=f"模板来源：{origin['kind']} · 实际路径：{path}\n{'外部文件已发生变化，请核对当前预览。' if origin.get('changed') else ''}", wraplength=1100)
+            self.source_label.configure(text=f"模板来源：{origin['kind']} · 模板文件已就绪\n{'外部文件已发生变化，请核对当前预览。' if origin.get('changed') else ''}", wraplength=1100)
             self.edit_button.configure(state="normal")
             key = self.key()
             rendered = self.controller.preview_t2b(key)
@@ -113,7 +113,7 @@ class TemplatePanel(ttk.Frame):
             self.state_label.configure(text="当前配置预览：包含未保存修改（变化行以黄色标注）" if draft else "当前已保存配置预览：可直接生成", foreground="#b54708" if draft else "#067647")
         except (UIProjectError, ValueError, OSError) as exc:
             self.previous = None
-            self.text.insert("1.0", f"无法显示填参结果：{exc}\n\n请检查“参数配置”和“输入文件”中的对应字段。")
+            self.text.insert("1.0", f"无法显示填参结果：{str(exc).replace('T2B', 'TB').replace('t2b', 'tb')}\n\n请检查“参数配置”和“输入文件”中的对应字段。")
             self.state_label.configure(text="预览不可用：输入尚未完整或存在错误", foreground="#b42318")
         finally:
             self.text.configure(state="disabled")

@@ -14,7 +14,7 @@ from .errors import ResourceError
 
 
 APP_NAME = "IBIS Automation"
-APP_VERSION = "0.5.1"
+APP_VERSION = "0.6.0"
 APP_DATA_DIRECTORY = "IBIS_Automation"
 REQUIRED_TEMPLATES = (
     "_t2b_config.ini",
@@ -94,7 +94,7 @@ class ResourceResolver:
         missing = self.missing_required_files()
         if missing:
             names = "、".join(str(path) for path in missing)
-            raise ResourceError("RESOURCE_MISSING", f"软件资源不完整，请重新下载或解压安装包：{names}")
+            raise ResourceError("RESOURCE_MISSING", "软件内置 TB 模板资源不完整，请重新下载或解压安装包。")
 
 
 def _bundled_commit(resolver: ResourceResolver) -> str | None:

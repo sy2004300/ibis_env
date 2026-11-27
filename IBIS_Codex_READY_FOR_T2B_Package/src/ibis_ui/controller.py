@@ -239,7 +239,7 @@ class ProjectController:
         _project, draft = self._require_active()
         key = name.casefold()
         fields = {
-            "Pin Mapping": "aliases", "CKT Append": "appends", "T2B Mapping": "templates",
+            "Pin Mapping": "aliases", "CKT Append": "appends", "T2B Mapping": "templates", "TB Mapping": "templates",
             "Signal Override": "overrides", "MSI Attribute Override": "attribute_overrides",
             "MSI Mapping": "msi_mappings",
         }
@@ -514,7 +514,7 @@ class ProjectController:
         key = f"{module}|{direction}"
         sources = self.workflow_draft.setdefault("template_sources", {})
         if kind == "项目自定义模板" and key not in self.workflow_draft.get("working_templates", {}):
-            raise ProjectValidationError("TEMPLATE_CUSTOM_MISSING", "该模块尚无项目自定义模板，请先在 T2B 页面修改模板并保存到草稿")
+            raise ProjectValidationError("TEMPLATE_CUSTOM_MISSING", "该模块尚无项目自定义模板，请先在 TB 模板页面修改模板并保存到草稿")
         previous = copy.deepcopy(sources)
         sources[key] = {"kind": kind, "path": str(Path(path).resolve()) if path else ""}
         try:

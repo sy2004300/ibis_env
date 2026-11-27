@@ -1,7 +1,7 @@
 from __future__ import annotations
 import copy
 from ibis_auto.errors import IbisError
-from .model import CORNERS, directions, parse_rons
+from .model import CORNERS, directions, parse_rons, topology_for
 from ..errors import ProjectValidationError
 
 
@@ -45,7 +45,10 @@ def to_legacy(data):
     for m in data['modules']:
         result['modules'].append(dict(name=m['name'], generate_type=m['generate_type'], impedances=parse_rons(m['ron']), ibis_io_voltage_domain=m['io_domain'], ibis_vih_voltage_domain=m['vih_domain'], tr={c:data['corners'][c]['tr'] for c in CORNERS}, tf={c:data['corners'][c]['tf'] for c in CORNERS}))
         for d in directions(m):
-            result['templates'].append(dict(module=m['name'],direction=d,template_type=d.lower()+'_'+m['topology'].lower()))
+            topology = topology_for(m, d)
+            if topology == 'PSEUDO_DIFF':
+                raise ProjectValidationError('NATIVE_TEMPLATE_REQUIRED', '假差分 TX 需要自主模板分支，当前兼容生成分支不支持该拓扑')
+            result['templates'].append(dict(module=m['name'],direction=d,template_type=d.lower()+'_'+('diff' if topology == 'DIFF' else 'se')))
     result['voltage_order'] = [r['domain'] for r in data['voltages']]
     for c in CORNERS:
         result['corners'][c].update({key:data['corners'][c][key] for key in ('process','temperature','spf_key')})

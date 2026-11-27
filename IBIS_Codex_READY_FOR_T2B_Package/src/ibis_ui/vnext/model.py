@@ -6,14 +6,49 @@ from ..errors import ProjectValidationError
 VERSION = 2
 CORNERS = ('MAX', 'TYP', 'MIN')
 STATES = ('AUTO_MATCH', 'MANUAL', 'UNRESOLVED', 'STALE')
-SOURCES = {'Model Source': 'model', 'MSI Source': 'msi', 'SPF Source': 'spf', 'T2B Source': 'template'}
+SOURCES = {'Model Source': 'model', 'MSI Source': 'msi', 'SPF Source': 'spf', 'TB Template Source': 'template'}
+SOURCE_ALIASES = {'T2B Source': 'template', 'TB Template Source': 'template'}
+TOPOLOGY_LABELS = {'SE': '单端', 'DIFF': '真差分', 'PSEUDO_DIFF': '假差分'}
+RX_TOPOLOGY_LABELS = {'SE': '单端', 'DIFF': '差分'}
+
+
+def normalize_topology(value):
+    raw = str(value or '').strip()
+    aliases = {'单端': 'SE', '真差分': 'DIFF', '差分': 'DIFF', '假差分': 'PSEUDO_DIFF', 'PSEUDO': 'PSEUDO_DIFF'}
+    return aliases.get(raw, raw.upper())
+
+
+def topology_label(value, direction='DRV'):
+    code = normalize_topology(value)
+    labels = RX_TOPOLOGY_LABELS if str(direction).upper() == 'RCV' else TOPOLOGY_LABELS
+    return labels.get(code, str(value or ''))
+
+
+def topology_for(module, direction):
+    key = str(direction).lower() + '_topology'
+    return normalize_topology(module.get(key) or module.get('topology', ''))
+
+
+def role_pins(direction, topology):
+    direction, topology = str(direction).upper(), normalize_topology(topology)
+    if direction == 'RCV':
+        if topology == 'SE':
+            return [('input', '输入'), ('power', '电源'), ('ground', '地')]
+        return [('input_p', '差分输入P'), ('input_n', '差分输入N'), ('power', '电源'), ('ground', '地')]
+    if topology == 'SE':
+        return [('enable', '使能'), ('input', '输入'), ('power', '电源'), ('ground', '地'), ('output', '输出')]
+    if topology == 'DIFF':
+        return [('enable', '使能'), ('input', '输入'), ('power', '电源'), ('ground', '地'), ('output_p', '差分输出P'), ('output_n', '差分输出N')]
+    if topology == 'PSEUDO_DIFF':
+        return [('enable', '使能'), ('input', '输入'), ('power', '电源'), ('ground', '地'), ('output_p', '输出P'), ('output_n', '输出N')]
+    return []
 
 
 def empty():
     return dict(schema_version=VERSION, sources={key: '' for key in SOURCES.values()}, modules=[],
                 corners={c: {f: '' for f in ('process', 'temperature', 'tr', 'tf', 'spf_key')} for c in CORNERS},
                 voltages=[], signals=[], pins=[], appends=[], overrides=[], msi_mappings=[],
-                provenance={}, resolved={}, issues=[])
+                provenance={}, resolved={}, issues=[], tb_designs={}, tb_generation_mode='compatibility')
 
 
 def validate_shape(data):
@@ -25,6 +60,13 @@ def validate_shape(data):
     for key in ('modules', 'voltages', 'signals', 'pins', 'appends', 'overrides', 'msi_mappings'):
         if not isinstance(data.get(key), list) or any(not isinstance(r, dict) for r in data[key]):
             raise ProjectValidationError('VNEXT_SCHEMA', '配置表格式错误：' + key)
+    if 'tb_designs' not in data:
+        data['tb_designs'] = {}
+    if not isinstance(data['tb_designs'], dict):
+        raise ProjectValidationError('VNEXT_SCHEMA', '配置字段格式错误：tb_designs')
+    data.setdefault('tb_generation_mode', 'compatibility')
+    if data['tb_generation_mode'] not in ('compatibility', 'native'):
+        raise ProjectValidationError('VNEXT_SCHEMA', 'TB 生成模式不受支持')
     # Incomplete values are intentionally valid storage/export data.
 
 

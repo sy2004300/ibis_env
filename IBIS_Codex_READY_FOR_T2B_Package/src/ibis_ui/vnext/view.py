@@ -9,9 +9,10 @@ from tkinter import ttk, filedialog, messagebox
 from ..widgets import ScrollableFrame
 from ..errors import UIProjectError
 from .excel import TABLES
-from .model import CORNERS, SOURCES, directions, parse_rons
+from .model import CORNERS, SOURCES, directions, parse_rons, normalize_topology, topology_label
+from .tb_graphics import GraphicalTBEditor
 
-LABELS = {'modules':'模块计划', 'corners':'全局 Corner / Tr / Tf', 'voltages':'电压值（需填写）', 'signals':'全局信号默认值（可留空）', 'pins':'IBIS Pin 映射（仅 T2B [Pin]）', 'appends':'追加电路（可留空）', 'overrides':'模块信号覆盖（空白继承）', 'msi_mappings':'MSI 来源映射'}
+LABELS = {'modules':'模块计划', 'corners':'全局 Corner / Tr / Tf', 'voltages':'电压值（需填写）', 'signals':'全局信号默认值（可留空）', 'pins':'兼容模板 Pin 映射', 'appends':'追加电路（可留空）', 'overrides':'模块信号覆盖（空白继承）', 'msi_mappings':'MSI 来源映射'}
 COLUMNS = {key: columns for key, (_, columns) in TABLES.items()}
 COLUMNS.update(corners=[('parameter','参数')]+[(c,c) for c in CORNERS], voltages=[('domain','Domain')]+[(c,c) for c in CORNERS], signals=[('signal','Signal'),('width','位宽'),('radix','进制')]+[(c,c+' 代码值') for c in CORNERS])
 COLUMNS['overrides'] = [('module','Module'),('direction','Direction'),('signal','Signal'),('width','位宽'),('radix','进制')]+[(c,c+' 代码值') for c in CORNERS]
@@ -37,6 +38,8 @@ class TableEditor(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.tree.bind('<Double-1>', self.edit_click)
         self.tree.bind('<Return>', lambda e: self.edit_selected())
+        if section == 'modules':
+            self.tree.bind('<<TreeviewSelect>>', self.module_selected)
         bar = ttk.Frame(self)
         bar.grid(row=2, column=0, sticky='w')
         ttk.Label(bar, text='双击单元格编辑；回车确认').pack(side='left', padx=4)
@@ -49,7 +52,27 @@ class TableEditor(ttk.Frame):
         if section in ('pins','msi_mappings'):
             ttk.Button(bar, text='核对后确认映射', command=self.confirm).pack(side='left')
 
+    def module_selected(self, _event=None):
+        if self.section != 'modules':
+            return
+        selected = self.tree.selection()
+        if not selected:
+            return
+        index = int(selected[0])
+        if index >= len(self.panel.data.get('modules', [])):
+            return
+        row = self.panel.data['modules'][index]
+        available = directions(row)
+        direction = self.panel.selected_direction if self.panel.selected_direction in available else ('DRV' if 'DRV' in available else ('RCV' if available else None))
+        self.panel.select_module(row.get('name', ''), direction)
+
     def rows(self):
+        if self.section == 'modules':
+            rows = copy.deepcopy(self.panel.data['modules'])
+            for row in rows:
+                row['drv_topology'] = topology_label(row.get('drv_topology') or row.get('topology', ''), 'DRV')
+                row['rcv_topology'] = topology_label(row.get('rcv_topology') or row.get('topology', ''), 'RCV')
+            return rows
         if self.section == 'corners':
             return [dict(parameter=label, **{c:self.panel.data['corners'][c][key] for c in CORNERS}) for key,label in CORNER_FIELDS]
         if self.section in ('signals','overrides'):
@@ -104,6 +127,12 @@ class TableEditor(ttk.Frame):
     def edit_cell(self, index, field):
         if field == 'width':
             return
+        if self.section == 'modules' and field in ('drv_topology', 'rcv_topology'):
+            row = self.panel.data['modules'][index]
+            required_direction = 'DRV' if field == 'drv_topology' else 'RCV'
+            if required_direction not in directions(row):
+                return
+            self.panel.select_module(row.get('name', ''), required_direction)
         if self.section == 'corners' and field == 'parameter':
             return
         if self.section in ('pins','msi_mappings') and field in ('module','direction','t2b_pin','status'):
@@ -175,7 +204,17 @@ class TableEditor(ttk.Frame):
             self.panel.data['corners'][field][CORNER_FIELDS[index][0]] = value.strip()
         else:
             row = self.panel.data[self.section][index]
-            if self.section in ('signals','overrides') and (field in CORNERS or field=='radix'):
+            if self.section == 'modules' and field in ('drv_topology', 'rcv_topology'):
+                row[field] = normalize_topology(value)
+                row['topology'] = row.get('drv_topology') or row.get('rcv_topology') or row.get('topology', '')
+            elif self.section == 'modules' and field == 'generate_type':
+                row[field] = value.strip().upper()
+                if row[field] in ('DRV', 'BOTH') and not row.get('drv_topology'):
+                    row['drv_topology'] = row.get('topology') or 'SE'
+                if row[field] in ('RCV', 'BOTH') and not row.get('rcv_topology'):
+                    row['rcv_topology'] = row.get('topology') or row.get('drv_topology') or 'SE'
+                row['topology'] = row.get('drv_topology') or row.get('rcv_topology') or row.get('topology', '')
+            elif self.section in ('signals','overrides') and (field in CORNERS or field=='radix'):
                 from .logic_codes import change_radix, edit_code
                 try:
                     if field=='radix':
@@ -201,25 +240,36 @@ class VNextPanel(ttk.Frame):
         self.busy = False
         self.events = queue.Queue()
         self.editors, self.sections, self.source_vars, self.source_entries = {}, {}, {}, {}
+        self.selected_module = None
+        self.selected_direction = 'DRV'
         header = ttk.Frame(self,padding=6)
         header.pack(fill='x')
         self.summary = ttk.Label(header,text='自动检查中…')
         self.summary.pack(side='left',fill='x',expand=True)
-        self.generate_button = ttk.Button(header,text='Generate T2B',command=self.generate)
+        self.generate_button = ttk.Button(header,text='生成 TB',command=self.generate)
         self.generate_button.pack(side='right')
         ttk.Button(header,text='重新检查',command=self.check).pack(side='right',padx=6)
         layout = ttk.Panedwindow(self,orient='horizontal')
         layout.pack(fill='both',expand=True)
-        left = ttk.Frame(layout,width=220)
+        left = ttk.Frame(layout,width=360)
         right = ttk.Frame(layout)
-        layout.add(left,weight=1)
-        layout.add(right,weight=4)
-        ttk.Label(left,text='IO Top → DRV / RCV → Ron').pack(anchor='w',padx=5)
-        self.task_tree = ttk.Treeview(left,show='tree',selectmode='browse')
+        layout.add(left,weight=2)
+        layout.add(right,weight=5)
+        self.left_stack = ttk.Panedwindow(left,orient='vertical')
+        self.left_stack.pack(fill='both',expand=True)
+        tree_frame = ttk.Frame(self.left_stack)
+        graph_frame = ttk.Frame(self.left_stack)
+        self.left_stack.add(tree_frame,weight=1)
+        self.left_stack.add(graph_frame,weight=3)
+        ttk.Label(tree_frame,text='模块树：IO Top → DRV / RCV → Ron').pack(anchor='w',padx=5)
+        self.task_tree = ttk.Treeview(tree_frame,show='tree',selectmode='browse')
         self.task_tree.pack(fill='both',expand=True)
-        self.task_tree.column('#0',width=210)
+        self.task_tree.column('#0',width=310)
         self.task_tree.bind('<<TreeviewSelect>>',self.task_selected)
         self.task_keys = {}
+        self.task_context = {}
+        self.graph_editor = GraphicalTBEditor(graph_frame,self)
+        self.graph_editor.pack(fill='both',expand=True)
         self.notebook = ttk.Notebook(right)
         self.notebook.pack(fill='both',expand=True)
         self.config = ScrollableFrame(self.notebook)
@@ -233,7 +283,7 @@ class VNextPanel(ttk.Frame):
         # A compact issue list is also always visible above the editor.
         self.issue_link = ttk.Button(self.config.body,text='查看待修正项',command=lambda:self.notebook.select(issue_frame))
         self.issue_link.pack(fill='x',pady=(0,8))
-        sources = self.section('sources','输入来源（目录或文件；T2B 留空使用内置）')
+        sources = self.section('sources','输入来源（目录或文件；TB 模板留空使用内置）')
         for index,(label,key) in enumerate(SOURCES.items()):
             ttk.Label(sources,text=label).grid(row=index,column=0,sticky='w')
             var = tk.StringVar(value=self.data['sources'][key])
@@ -251,7 +301,7 @@ class VNextPanel(ttk.Frame):
             editor.pack(fill='both',expand=True)
             self.editors[key] = editor
         preview_frame = ttk.Frame(self.notebook)
-        self.notebook.add(preview_frame,text='填参 T2B 预览')
+        self.notebook.add(preview_frame,text='TB 预览')
         self.case_choice = ttk.Combobox(preview_frame,state='readonly')
         self.case_choice.pack(fill='x')
         self.case_choice.bind('<<ComboboxSelected>>',lambda e:self.show_preview())
@@ -322,7 +372,8 @@ class VNextPanel(ttk.Frame):
         row = data[section][index]
         if field=='radix': return ['二进制','十进制','十六进制']
         if field=='generate_type': return ['DRV','RCV','BOTH']
-        if field=='topology': return ['SE','DIFF']
+        if field=='drv_topology': return ['单端','真差分','假差分']
+        if field=='rcv_topology': return ['单端','差分']
         if field in ('io_domain','vih_domain'): return [r['domain'] for r in data['voltages']]
         if field=='direction': return ['DRV','RCV']
         if field=='module': return [r['name'] for r in data['modules']]
@@ -336,6 +387,20 @@ class VNextPanel(ttk.Frame):
         if field=='sheet': return list(dict.fromkeys(r['sheet'] for r in candidates if r['file']==row.get('file')))
         if field=='column': return list(dict.fromkeys(h for r in candidates if r['file']==row.get('file') and r['sheet']==row.get('sheet') for h in r['headers']))
         return []
+
+    def select_module(self, module, direction=None):
+        if not module:
+            return
+        row = next((item for item in self.data.get('modules', []) if item.get('name') == module), None)
+        if row is None:
+            return
+        available = directions(row)
+        if direction not in available:
+            direction = 'DRV' if 'DRV' in available else ('RCV' if available else None)
+        self.selected_module = module
+        self.selected_direction = direction or 'DRV'
+        if hasattr(self, 'graph_editor'):
+            self.graph_editor.refresh()
 
     def source_changed(self,key):
         value = self.source_vars[key].get().strip()
@@ -391,36 +456,63 @@ class VNextPanel(ttk.Frame):
         self.generate_button.configure(state='disabled' if count or self.busy else 'normal')
         self.issue_tree.delete(*self.issue_tree.get_children())
         for i,row in enumerate(issues):
-            self.issue_tree.insert('','end',iid=str(i),values=[('阻断' if row[k]=='BLOCKING' else '警告') if k=='severity' else row.get(k,'') for k in ('severity','code','module','direction','corner','field','location','message')])
+            self.issue_tree.insert('','end',iid=str(i),values=[('阻断' if row[k]=='BLOCKING' else '警告') if k=='severity' else str(row.get(k,'')).replace('T2B','TB').replace('t2b','tb') if k == 'message' else str(row.get(k,'')).replace('T2B','TB').replace('t2b','tb') if k in ('code','message') else row.get(k,'') for k in ('severity','code','module','direction','corner','field','location','message')])
         self.case_keys = []
         for module in self.data['modules']:
             try: rons = parse_rons(module.get('ron',''))
             except ValueError: continue
             self.case_keys.extend((module['name'],d,r) for d in directions(module) for r in rons)
+        previous_module, previous_direction = self.selected_module, self.selected_direction
         self.task_tree.delete(*self.task_tree.get_children())
-        self.task_keys = {}
+        self.task_keys, self.task_context = {}, {}
+        first_context = None
         for module in self.data['modules']:
-            parent = self.task_tree.insert('','end',text=module.get('name') or '待填写模块',open=True)
-            for d in directions(module):
+            module_name = module.get('name') or '待填写模块'
+            available = directions(module)
+            default_direction = 'DRV' if 'DRV' in available else ('RCV' if available else 'DRV')
+            parent = self.task_tree.insert('','end',text=module_name,open=True)
+            self.task_context[parent] = (module.get('name', ''), default_direction, None)
+            if first_context is None and module.get('name'):
+                first_context = (module.get('name'), default_direction)
+            for d in available:
                 child = self.task_tree.insert(parent,'end',text=d,open=True)
+                self.task_context[child] = (module.get('name', ''), d, None)
                 for key in self.case_keys:
                     if key[:2] == (module['name'],d):
                         item = self.task_tree.insert(child,'end',text=str(key[2])+'Ω')
                         self.task_keys[item] = key
+                        self.task_context[item] = (module.get('name', ''), d, key[2])
+        if previous_module and any(m.get('name') == previous_module for m in self.data['modules']):
+            self.select_module(previous_module, previous_direction)
+        elif first_context:
+            self.select_module(first_context[0], first_context[1])
         self.case_choice.configure(values=['%s / %s / %sΩ'%key for key in self.case_keys])
         if self.case_keys and self.case_choice.current() < 0: self.case_choice.current(0)
         self.results.delete(*self.results.get_children())
-        for row in self.controller.generation_statuses():
-            self.results.insert('','end',values=[row.get(k,'') for k in ('key','status','message','output_path')])
+        self.result_paths = {}
+        for index, row in enumerate(self.controller.generation_statuses()):
+            iid = str(index)
+            original_path = row.get('output_path', '')
+            self.result_paths[iid] = original_path
+            display_path = str(original_path).replace('READY_FOR_T2B', 'READY_FOR_TB')
+            self.results.insert('','end',iid=iid,values=[row.get('key',''),row.get('status',''),str(row.get('message','')).replace('T2B','TB').replace('t2b','tb'),display_path])
         self.show_preview()
 
     def task_selected(self,event=None):
         selection = self.task_tree.selection()
-        if selection and selection[0] in self.task_keys:
-            key = self.task_keys[selection[0]]
-            self.case_choice.current(self.case_keys.index(key))
-            self.show_preview()
-            self.notebook.select(2)
+        if not selection:
+            return
+        item = selection[0]
+        context = self.task_context.get(item)
+        if context:
+            module, direction, ron = context
+            self.select_module(module, direction)
+            if ron is not None:
+                key = (module, direction, ron)
+                if key in self.case_keys:
+                    self.case_choice.current(self.case_keys.index(key))
+                    self.show_preview()
+                    self.notebook.select(2)
 
     def locate_issue(self,event=None):
         selected = self.issue_tree.selection()
@@ -467,6 +559,7 @@ class VNextPanel(ttk.Frame):
         widget.configure(state='disabled')
 
     def log(self,message):
+        message = str(message).replace('T2B', 'TB').replace('t2b', 'tb')
         self.log_text.configure(state='normal')
         self.log_text.insert('end',message+'\n')
         self.log_text.configure(state='disabled')
@@ -521,14 +614,15 @@ class VNextPanel(ttk.Frame):
                     messagebox.showerror('生成失败',str(value),parent=self)
                 else:
                     self.notebook.select(3)
-                    self.log('READY_FOR_T2B '+('已准备；结构通过，无对应 Golden 的 Case 标记 UNVALIDATED' if value.ready else '未完成，请查看错误原因'))
+                    self.log('READY_FOR_TB '+('已准备；结构通过，无对应 Golden 的 Case 标记 UNVALIDATED' if value.ready else '未完成，请查看错误原因'))
         if not finished: self.after(100,self.poll)
 
     def open_result(self,event=None):
         selected = self.results.selection()
         if not selected: return
         values = self.results.item(selected[0],'values')
-        directory = Path(values[3]) if len(values)>3 and values[3] else None
+        raw_path = getattr(self, 'result_paths', {}).get(selected[0], values[3] if len(values)>3 else '')
+        directory = Path(raw_path) if raw_path else None
         if not directory or not directory.is_dir():
             messagebox.showinfo('尚无输出','该 Case 尚未成功生成。',parent=self)
             return

@@ -10,6 +10,7 @@ on:
       - codex/ibis-ui-0-4-2
       - codex/ibis-vnext-config
       - codex/ibis-linux-source-bundle-20261105
+      - codex/ibis-0-6-0-windows-test
   pull_request:
     branches:
       - main
@@ -160,7 +161,7 @@ jobs:
       - name: Verify package structure
         shell: pwsh
         run: |
-          $package = Join-Path $PWD "dist/IBIS_Automation_Windows_0_5_1"
+          $package = Join-Path $PWD "dist/IBIS_Automation_Windows_0_6_0_Test"
           $required = @(
             "IBIS_Automation.exe",
             "_internal",
@@ -180,12 +181,12 @@ jobs:
             $target = Join-Path $package $relative
             if (-not (Test-Path $target)) { throw "Missing package resource: $target" }
           }
-          if (-not (Test-Path "dist/IBIS_Automation_Windows_0_5_1.zip")) { throw "Windows ZIP missing" }
+          if (-not (Test-Path "dist/IBIS_Automation_Windows_0_6_0_Test.zip")) { throw "Windows ZIP missing" }
 
       - name: Run packaged EXE headless check
         shell: pwsh
         run: |
-          $exe = Join-Path $PWD "dist/IBIS_Automation_Windows_0_5_1/IBIS_Automation.exe"
+          $exe = Join-Path $PWD "dist/IBIS_Automation_Windows_0_6_0_Test/IBIS_Automation.exe"
           $workspace = Join-Path $env:RUNNER_TEMP "ibis-exe-workspace"
           $report = Join-Path $env:RUNNER_TEMP "ibis-exe-check.json"
           $process = Start-Process -FilePath $exe -ArgumentList @("--check", "--workspace", $workspace, "--check-report", $report) -Wait -PassThru
@@ -206,7 +207,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $exe = Join-Path $PWD "dist/IBIS_Automation_Windows_0_5_1/IBIS_Automation.exe"
+          $exe = Join-Path $PWD "dist/IBIS_Automation_Windows_0_6_0_Test/IBIS_Automation.exe"
           $workspace = Join-Path $env:RUNNER_TEMP "ibis-exe-gui-workspace"
           $process = Start-Process -FilePath $exe -ArgumentList @("--smoke-test", "--workspace", $workspace) -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Tk window smoke failed with exit code $($process.ExitCode)" }
@@ -232,10 +233,10 @@ jobs:
       - name: Upload downloadable Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: IBIS_Automation_Windows_0_5_1
+          name: IBIS_Automation_Windows_0_6_0_Test
           # GitHub creates the downloadable artifact ZIP. Uploading the onedir
           # contents avoids a ZIP-inside-ZIP and makes one extraction sufficient.
-          path: IBIS_Codex_READY_FOR_T2B_Package/dist/IBIS_Automation_Windows_0_5_1/
+          path: IBIS_Codex_READY_FOR_T2B_Package/dist/IBIS_Automation_Windows_0_6_0_Test/
           if-no-files-found: error
           compression-level: 6
           retention-days: 30

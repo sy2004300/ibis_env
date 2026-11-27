@@ -14,7 +14,7 @@ TEMPLATE_TYPES = {
     "drv_diff.t2b": "DRV / 差分",
     "rcv_se.t2b": "RCV / 单端",
     "rcv_diff.t2b": "RCV / 差分",
-    "_t2b_config.ini": "全局 T2B 配置",
+    "_t2b_config.ini": "全局 TB 配置",
 }
 
 
@@ -36,7 +36,7 @@ class TemplateResourceService:
         if raw:
             override = Path(raw).expanduser()
             if not override.is_dir():
-                raise ResourceError("TEMPLATE_OVERRIDE_INVALID", f"外部 T2B Template Root 不存在：{override}")
+                raise ResourceError("TEMPLATE_OVERRIDE_INVALID", f"外部 TB 模板目录 不存在：{override}")
             root = override.resolve()
         else:
             root = self.resolver.template_root
@@ -44,7 +44,7 @@ class TemplateResourceService:
         if missing:
             raise ResourceError(
                 "TEMPLATE_RESOURCE_INCOMPLETE",
-                f"T2B 模板资源不完整：{root}（缺少 {', '.join(missing)}）",
+                f"TB 模板资源不完整：{root}（缺少 {', '.join(missing)}）",
             )
         return root
 
@@ -62,18 +62,18 @@ class TemplateResourceService:
         try:
             return path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
-            raise ResourceError("TEMPLATE_RESOURCE_READ_FAILED", f"无法读取 T2B 模板：{path}（{exc}）") from exc
+            raise ResourceError("TEMPLATE_RESOURCE_READ_FAILED", f"无法读取 TB 模板：{path}（{exc}）") from exc
 
     def path_for_id(self, config: dict[str, Any], template_id: str) -> Path:
         item = definition(template_id)
         if item is None:
-            raise ResourceError("TEMPLATE_RESOURCE_UNKNOWN", f"未知 T2B Template ID：{template_id}")
+            raise ResourceError("TEMPLATE_RESOURCE_UNKNOWN", f"未知 TB 模板标识：{template_id}")
         return self.effective_root(config) / item.filename
 
     def read_id(self, config: dict[str, Any], template_id: str) -> str:
         item = definition(template_id)
         if item is None:
-            raise ResourceError("TEMPLATE_RESOURCE_UNKNOWN", f"未知 T2B Template ID：{template_id}")
+            raise ResourceError("TEMPLATE_RESOURCE_UNKNOWN", f"未知 TB 模板标识：{template_id}")
         return self.read(config, item.filename)
 
     def selection_summary(self, config: dict[str, Any], module: str, direction: str) -> dict[str, Any]:

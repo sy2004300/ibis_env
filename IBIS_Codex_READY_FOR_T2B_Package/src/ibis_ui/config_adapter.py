@@ -59,13 +59,19 @@ def payload_to_core_config(
     for module in modules:
         directions = ("DRV", "RCV") if module.generate_type == "BOTH" else (module.generate_type,)
         for direction in directions:
-            template_id = effective_template_id(candidate, module.name, direction)
-            if not template_id:
-                raise ProjectValidationError(
-                    "PROJECT_TEMPLATE_MAPPING_MISSING",
-                    f"模块 {module.name} {direction} 缺少有效 T2B 模板映射",
-                )
-            templates[(module.name, direction)] = template_id.split(":", 1)[-1]
+            explicit_path = (template_paths or {}).get((module.name, direction))
+            if explicit_path is not None:
+                # VNext resolves each direction independently; DRV and RCV may
+                # intentionally use different topologies in the same module.
+                templates[(module.name, direction)] = explicit_path.stem
+            else:
+                template_id = effective_template_id(candidate, module.name, direction)
+                if not template_id:
+                    raise ProjectValidationError(
+                        "PROJECT_TEMPLATE_MAPPING_MISSING",
+                        f"模块 {module.name} {direction} 缺少有效 TB 模板映射",
+                    )
+                templates[(module.name, direction)] = template_id.split(":", 1)[-1]
 
     config = Config(
         roots,

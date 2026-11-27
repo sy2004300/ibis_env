@@ -173,7 +173,7 @@ def set_template_choice(config: dict[str, Any], module: str, direction: str, tem
     else:
         item = definition(template_id)
         if item is None:
-            raise ProjectValidationError("PROJECT_TEMPLATE_ID_INVALID", f"未知 T2B Template ID：{template_id}")
+            raise ProjectValidationError("PROJECT_TEMPLATE_ID_INVALID", f"未知 TB 模板标识：{template_id}")
         if item.direction != direction:
             raise ProjectValidationError(
                 "PROJECT_TEMPLATE_DIRECTION_MISMATCH",
@@ -251,7 +251,7 @@ def validate_template_selections(config: dict[str, Any]) -> None:
             if not resolved:
                 raise ProjectValidationError(
                     "PROJECT_TEMPLATE_AUTO_UNRESOLVED",
-                    f"模块 {name} {direction} 无法自动匹配 T2B Template，请手工选择",
+                    f"模块 {name} {direction} 无法自动匹配 TB 模板，请手工选择",
                 )
 
 
