@@ -96,7 +96,6 @@ def main(argv: list[str] | None = None) -> int:
 
     shutil.copytree(PYINSTALLER_DIST / "IBIS_Automation", OUTPUT_DIRECTORY)
     shutil.copy2(PROJECT_ROOT / "packaging" / "WINDOWS_README.txt", OUTPUT_DIRECTORY / "README.txt")
-    shutil.copytree(PROJECT_ROOT / "docs" / "vnext", OUTPUT_DIRECTORY / "VNext_Examples")
     _assert_package()
     shutil.make_archive(str(DIST_ROOT / OUTPUT_NAME), "zip", root_dir=DIST_ROOT, base_dir=OUTPUT_NAME)
     if not OUTPUT_ARCHIVE.is_file() or OUTPUT_ARCHIVE.stat().st_size == 0:

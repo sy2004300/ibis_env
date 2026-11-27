@@ -25,7 +25,7 @@ Windows EXE 与 Linux Python 显示相同 Git Commit 时，代表来自同一套
 内置资源
 --------
 软件内置只读 TB 模板与运行所需配置。
-_internal\resources\inputs 中包含仓库提供的 synthetic Demo Config/MSI/SPF/Model 数据。
+_internal\resources\inputs 中包含软件自检使用的合成 Config/MSI/SPF/Model 数据。
 _internal\resources\golden 中包含冻结的 Case Golden，只用于测试比较。
 这些 synthetic 数据仅用于软件自检，不代表真实项目数据。
 

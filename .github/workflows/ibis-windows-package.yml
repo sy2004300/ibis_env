@@ -177,8 +177,6 @@ jobs:
             "IBIS_Automation.exe",
             "_internal",
             "README.txt",
-            "VNext_Examples/IBIS_Config_Input_Final.xlsx",
-            "VNext_Examples/IBIS_Config_Input_0_5_1.xlsx",
             "_internal/resources/build_info.json",
             "_internal/resources/inputs/config/ibis_config.xlsx",
             "_internal/resources/templates/t2b/_t2b_config.ini",
@@ -192,6 +190,7 @@ jobs:
             $target = Join-Path $package $relative
             if (-not (Test-Path $target)) { throw "Missing package resource: $target" }
           }
+          if (Test-Path (Join-Path $package "VNext_Examples")) { throw "Unexpected Demo/examples bundle in software-only package" }
           if (-not (Test-Path "dist/IBIS_Automation_Windows_0_6_0_Test.zip")) { throw "Windows ZIP missing" }
 
       - name: Run packaged EXE headless check
