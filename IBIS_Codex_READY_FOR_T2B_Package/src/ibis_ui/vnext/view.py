@@ -553,6 +553,7 @@ class VNextPanel(ttk.Frame):
 
     @staticmethod
     def set_text(widget,text):
+        text = str(text).replace('T2B', 'TB').replace('t2b', 'tb')
         widget.configure(state='normal')
         widget.delete('1.0','end')
         widget.insert('1.0',text)

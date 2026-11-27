@@ -181,7 +181,7 @@ def _corner(config: Config, module: str, direction: str, impedance: int, corner_
     sections = config.process_sections.get(spice + ":" + corner.process, SECTIONS.get(corner.process))
     lines = ["****************", ".protect",
              f".lib '{model_root / 'rbd.lib'}' {sections[0]}", f".lib '{model_root / 'cap.lib'}' {sections[1]}", f".lib '{model_root / 'mos_var.lib'}' {sections[2]}",
-             f".inc '{corner.spf}'", ".unprotect", "", *config.simulation_options, "", "*** TB-controlled pins (local sources disabled) ***"]
+             f".inc '{corner.spf}'", ".unprotect", "", *config.simulation_options, "", "*** T2B-controlled pins (local sources disabled) ***"]
     controlled = [("VDDQ", "1"), ("VSS", "0"), ("TXOE", "0"), ("TXDAT", "0")] if direction == "DRV" else []
     controlled = config.controlled_pins.get((module, direction), controlled)
     by_base = {s.name.casefold(): s for s in signals}

@@ -102,7 +102,7 @@ class TemplatePanel(ttk.Frame):
             self.edit_button.configure(state="normal")
             key = self.key()
             rendered = self.controller.preview_t2b(key)
-            self.text.insert("1.0", rendered)
+            self.text.insert("1.0", rendered.replace('T2B', 'TB').replace('t2b', 'tb'))
             if self.previous and self.previous[0] == key and self.previous[1] != rendered:
                 old_lines, new_lines = self.previous[1].splitlines(), rendered.splitlines()
                 for tag, _a, _b, start, end in difflib.SequenceMatcher(a=old_lines, b=new_lines).get_opcodes():

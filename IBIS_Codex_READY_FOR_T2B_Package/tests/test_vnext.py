@@ -312,7 +312,7 @@ class VNextTests(unittest.TestCase):
         ready=confirmed(self.data)
         mutations=[
             ('MODULE_INVALID',lambda d:d['modules'][0].update(ron='-4')),
-            ('MODULE_INVALID',lambda d:d['modules'][0].update(topology='AUTO')),
+            ('MODULE_INVALID',lambda d:d['modules'][0].update(drv_topology='AUTO',rcv_topology='AUTO')),
             ('CORNER_INVALID',lambda d:d['corners']['TYP'].update(tr='0p')),
             ('CORNER_INVALID',lambda d:d['corners']['TYP'].update(tf='nan')),
             ('CORNER_INVALID',lambda d:d['corners']['TYP'].update(temperature='100')),
