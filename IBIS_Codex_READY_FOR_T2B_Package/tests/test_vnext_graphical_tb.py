@@ -81,14 +81,15 @@ class GraphicalTBModelTests(unittest.TestCase):
     def test_drv_and_rcv_can_resolve_different_topologies(self):
         with tempfile.TemporaryDirectory() as temporary:
             data = fixture(Path(temporary), se=True)
+            module_name = data["modules"][0]["name"]
             data["modules"][0]["drv_topology"] = "SE"
             data["modules"][0]["rcv_topology"] = "DIFF"
             checked = precheck(data, TEMPLATES)
-        self.assertEqual("drv_se.t2b", Path(checked["resolved"]["templates"][MODULE + "|DRV"]["path"]).name)
-        self.assertEqual("rcv_diff.t2b", Path(checked["resolved"]["templates"][MODULE + "|RCV"]["path"]).name)
+        self.assertEqual("drv_se.t2b", Path(checked["resolved"]["templates"][module_name + "|DRV"]["path"]).name)
+        self.assertEqual("rcv_diff.t2b", Path(checked["resolved"]["templates"][module_name + "|RCV"]["path"]).name)
         config = core_config(checked)
-        self.assertEqual("drv_se", config.templates[(MODULE, "DRV")])
-        self.assertEqual("rcv_diff", config.templates[(MODULE, "RCV")])
+        self.assertEqual("drv_se", config.templates[(module_name, "DRV")])
+        self.assertEqual("rcv_diff", config.templates[(module_name, "RCV")])
 
     def test_pseudo_differential_is_not_silently_sent_to_compatibility_template(self):
         with tempfile.TemporaryDirectory() as temporary:

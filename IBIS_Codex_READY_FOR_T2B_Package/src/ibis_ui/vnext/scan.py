@@ -180,7 +180,7 @@ def precheck(original, builtin):
             topology = topology_for(module, direction)
             allowed = ('SE', 'DIFF', 'PSEUDO_DIFF') if direction == 'DRV' else ('SE', 'DIFF')
             if topology not in allowed:
-                issue('MODULE_TOPOLOGY', '请为当前方向选择有效的模块拓扑', 'modules', index, direction.lower() + '_topology', name, direction)
+                issue('MODULE_INVALID', '请为当前方向选择有效的模块拓扑', 'modules', index, direction.lower() + '_topology', name, direction)
         spfs, pins, tops, hashes = {}, None, [], {}
         if 'spf' in roots:
             for c in CORNERS:

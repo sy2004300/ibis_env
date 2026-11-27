@@ -36,7 +36,7 @@ class TemplateResourceService:
         if raw:
             override = Path(raw).expanduser()
             if not override.is_dir():
-                raise ResourceError("TEMPLATE_OVERRIDE_INVALID", f"外部 TB 模板目录 不存在：{override}")
+                raise ResourceError("TEMPLATE_OVERRIDE_INVALID", f"外部 T2B Template Root 不存在：{override}")
             root = override.resolve()
         else:
             root = self.resolver.template_root

@@ -46,7 +46,7 @@ def parse_config(path: Path, root_overrides: dict[str, Path] | None = None) -> C
 
     start, end = section("1.")
     raw_roots = {_cell(r, 0): _cell(r, 1) for r in rows[start + 1:end] if _cell(r, 0) and _cell(r, 1)}
-    root_names = {"Model Root": "model", "MSI Root": "msi", "SPF Root": "spf", "T2B Template Root": "template", "TB Template Root": "template"}
+    root_names = {"Model Root": "model", "MSI Root": "msi", "SPF Root": "spf", "T2B Template Root": "template"}
     roots = {short: _resolve(path, raw_roots.get(label, "")) for label, short in root_names.items()}
     roots.update(root_overrides or {})
 
